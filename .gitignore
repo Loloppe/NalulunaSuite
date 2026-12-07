@@ -1,0 +1,18 @@
+# --- Never commit Naluluna's code or binaries (paid, closed-source mods) ---
+Decompiled/
+work/
+Tools/NalulunaOriginal*/
+Tools/NalulunaPatched/
+*.dll
+*.pdb
+
+# Analysis output (contains names from the game / Naluluna assemblies)
+Tools/*.txt
+Tools/*.log
+
+# Build output / IDE
+bin/
+obj/
+.vs/
+*.user
+*.suo

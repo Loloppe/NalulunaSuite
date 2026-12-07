@@ -1,0 +1,13 @@
+﻿{
+  "$schema": "https://raw.githubusercontent.com/bsmg/BSIPA-MetadataFileSchema/master/Schema.json",
+  "id": "NalulunaSuite",
+  "name": "NalulunaSuite",
+  "author": "",
+  "version": "0.2.0",
+  "description": "Personal compatibility shim so the Naluluna mods run on Beat Saber 1.46.0.",
+  "gameVersion": "1.46.0",
+  "dependsOn": {
+    "BSIPA": "^4.0.0"
+  },
+  "loadBefore": [ "NalulunaUtils" ]
+}
