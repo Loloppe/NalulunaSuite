@@ -69,6 +69,7 @@ namespace NalulunaSuite
         {
             WrapperFixes146.Apply(Harmony);
             BeatmapDataLoader146.Apply(Harmony);
+            ResultsFix146.Apply(Harmony);
         }
 
         [OnStart]
