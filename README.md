@@ -23,7 +23,7 @@ Known limitations:
 
 - **Custom song color overrides** (SongCore per-difficulty colors) are treated as absent; SongCore changed its data layout.
 - The **mirror layer patch** (first/third-person layers in mirror reflections) is disabled; 1.46.0 replaced the mirror renderer with a URP render feature.
-- An `OnMenuSceneActive: Failed: didFinishEvent subscription` error is logged once at first menu load; level finish events still fire.
+- In **multiplayer**, `OnGameSceneActive: Failed: Gameplay Component` is still logged once per song. The shim fills in the references left empty, but cannot rerun any other setup NalulunaUtils skips after that point.
 
 ## How it works
 
@@ -37,6 +37,10 @@ The Naluluna DLLs are obfuscated, so they are **not** decompiled or recompiled. 
 2. **Runtime shim (`NalulunaSuite` BSIPA plugin).** NalulunaUtils looks up many game members by name through its `NalulunaUtils.Reflection` helpers and `NalulunaUtils.Compatibility` wrappers. The plugin loads before NalulunaUtils and uses Harmony to:
    - redirect renamed or removed fields and methods (e.g. `PauseController.HandlePauseMenuManagerDidPressContinueButton` → `Resume()`)
    - reimplement wrapper members whose underlying API was redesigned in 1.46.0: environment name lists, `BeatmapLevel.GetEnvironmentName`, SongCore requirement checks (`IsNoodleMap` / `IsChromaMap`), and `Beatmap.GetBeatmapDataAsync` (used by LevelDetail and SongPreview), which now loads through `BeatmapLevelsModel` + `BeatmapDataLoader`
+   - keep NalulunaUtils' Zenject container registrations when 1.46.0's temporary loading scenes unload
+   - fill `BeatSaber.levelCompletionResults` before the results screen postfixes run
+   - skip LevelDetail's analysis when beatmap data or environment info is unavailable
+   - restore the beatmap editor `didFinishEvent` subscription, and the gameplay references that are missed because the multiplayer `SaberManager` is still inactive
 
 ## Repository layout
 
