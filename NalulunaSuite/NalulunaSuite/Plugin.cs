@@ -97,6 +97,7 @@ namespace NalulunaSuite
             BeatmapDataLoader146.Apply(Harmony);
             TryApply("environment lookup", () => LevelDetailFix146.ApplyUtils(Harmony));
             ResultsFix146.Apply(Harmony);
+            TryApply("scene init", () => SceneInitFix146.Apply(Harmony));
         }
 
         private static void TryApply(string name, Action apply)
