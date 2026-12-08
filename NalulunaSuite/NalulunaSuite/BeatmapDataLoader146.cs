@@ -19,9 +19,11 @@ namespace NalulunaSuite
     /// The services are Zenject-injected, so they are taken from the menu objects that hold them.
     ///
     /// Several Naluluna mods request the same difficulty at the same time, often while SongCore is loading it too.
-    /// Loading an OST level's asset bundle twice concurrently fails, and SongCore forbids loading beatmap data in the
-    /// game scene, so requests are shared, results are cached, and in-game requests are served from the cache or from
-    /// the data the game itself loaded for the current level.
+    /// SongCore forbids loading beatmap data in the game scene, so requests are shared, results are cached, and in-game
+    /// requests are served from the cache or from the data the game itself loaded for the current level.
+    /// The game's own BeatmapLevelsModel dedupes and caches OST asset bundle loads, so OST data must always be loaded
+    /// through the *live* model: a second model instance (e.g. a stale one from before a soft restart) would open the
+    /// same asset bundle again, which Unity refuses.
     /// </summary>
     internal static class BeatmapDataLoader146
     {
@@ -45,6 +47,14 @@ namespace NalulunaSuite
         private static BeatmapDataLoader _dataLoader;
         private static EnvironmentsListModel _environments;
 
+        // The objects the services were taken from. The services belong to the app container, which the game rebuilds on
+        // a soft restart (settings applied, etc.): the old BeatmapLevelsModel is disposed and a new one created. When the
+        // source object has been destroyed, the cached services are stale and must be resolved again. Loading an OST
+        // level through the stale BeatmapLevelsModel opens its asset bundle a second time next to the one the live model
+        // already loaded ("another AssetBundle with the same files is already loaded"), so the load fails.
+        private static StandardLevelDetailView _servicesSource;
+        private static CustomLevelLoader _environmentsSource;
+
         // Main-thread only (Harmony prefix and Unity-context continuations).
         private static readonly Dictionary<string, Task<LoadBeatmapLevelDataResult>> LevelDataRequests = new Dictionary<string, Task<LoadBeatmapLevelDataResult>>();
         private static readonly Dictionary<BeatmapKey, Task<NUC.IReadonlyBeatmapData>> DataCache = new Dictionary<BeatmapKey, Task<NUC.IReadonlyBeatmapData>>();
@@ -60,22 +70,52 @@ namespace NalulunaSuite
 
         private static bool TryResolveServices()
         {
-            if (_levelsModel == null || _dataLoader == null)
+            // Unity's == null is also true for destroyed objects, i.e. after the scene holding the source was unloaded.
+            if (_servicesSource == null)
             {
-                var view = Resources.FindObjectsOfTypeAll<StandardLevelDetailView>().FirstOrDefault(v => LevelsModelRef(v) != null && DataLoaderRef(v) != null);
-                if (view != null)
+                var view = Resources.FindObjectsOfTypeAll<StandardLevelDetailView>()
+                    .FirstOrDefault(v => v.gameObject.scene.IsValid() && LevelsModelRef(v) != null && DataLoaderRef(v) != null);
+                var levelsModel = view != null ? LevelsModelRef(view) : null;
+                var dataLoader = view != null ? DataLoaderRef(view) : null;
+                if (levelsModel != _levelsModel || dataLoader != _dataLoader)
                 {
-                    _levelsModel = LevelsModelRef(view);
-                    _dataLoader = DataLoaderRef(view);
+                    if (_levelsModel != null)
+                        Plugin.Log.Info("[1.46 fix] beatmap loading services were recreated by the game; dropping cached beatmap data");
+                    ClearCaches();
                 }
+                _servicesSource = view;
+                _levelsModel = levelsModel;
+                _dataLoader = dataLoader;
             }
-            if (_environments == null)
-            {
-                var loader = Resources.FindObjectsOfTypeAll<CustomLevelLoader>().FirstOrDefault(l => EnvironmentsRef(l) != null);
-                if (loader != null) _environments = EnvironmentsRef(loader);
-            }
+            TryResolveEnvironments();
             return _levelsModel != null && _dataLoader != null && _environments != null;
         }
+
+        private static bool TryResolveEnvironments()
+        {
+            if (_environmentsSource == null)
+            {
+                var loader = Resources.FindObjectsOfTypeAll<CustomLevelLoader>()
+                    .FirstOrDefault(l => l.gameObject.scene.IsValid() && EnvironmentsRef(l) != null);
+                _environmentsSource = loader;
+                _environments = loader != null ? EnvironmentsRef(loader) : null;
+            }
+            return _environments != null;
+        }
+
+        private static void ClearCaches()
+        {
+            LevelDataRequests.Clear();
+            DataCache.Clear();
+            DataCacheOrder.Clear();
+        }
+
+        /// <summary>
+        /// The game's EnvironmentInfoSO for a serialized environment name, falling back to the first normal environment.
+        /// Null only when the EnvironmentsListModel is not available.
+        /// </summary>
+        internal static EnvironmentInfoSO FindEnvironment(string serializedName)
+            => TryResolveEnvironments() ? GetEnvironment(serializedName) : null;
 
         // __0 beatmapLevel, __1 beatmapKey, __2 gameplayModifiers, __3 playerSpecificSettings
         private static bool Prefix(NUC.BeatmapLevel __0, NUC.BeatmapKey __1, GameplayModifiers __2, NUC.PlayerSpecificSettings __3,

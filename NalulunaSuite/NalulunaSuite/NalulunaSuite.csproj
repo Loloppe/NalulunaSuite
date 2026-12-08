@@ -24,6 +24,7 @@
     <Reference Include="AdditionalContentModel.Interfaces" HintPath="$(BeatSaberDir)\Beat Saber_Data\Managed\AdditionalContentModel.Interfaces.dll" Private="false" />
     <Reference Include="UnityEngine" HintPath="$(BeatSaberDir)\Beat Saber_Data\Managed\UnityEngine.dll" Private="false" />
     <Reference Include="BGLib.UnityExtension" HintPath="$(BeatSaberDir)\Beat Saber_Data\Managed\BGLib.UnityExtension.dll" Private="false" />
+    <Reference Include="Zenject" HintPath="$(BeatSaberDir)\Beat Saber_Data\Managed\Zenject.dll" Private="false" />
     <Reference Include="SongCore" HintPath="$(BeatSaberDir)\Plugins\SongCore.dll" Private="false" />
     <!-- Compile against the retargeted NalulunaUtils (public wrapper API only); never copied to output. -->
     <Reference Include="NalulunaUtils" HintPath="..\..\Tools\NalulunaPatched\NalulunaUtils.dll" Private="false" />

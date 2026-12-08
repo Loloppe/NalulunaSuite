@@ -20,26 +20,51 @@ namespace NalulunaSuite
         internal static IPALogger Log { get; private set; }
         internal static readonly Harmony Harmony = new Harmony("NalulunaSuite.Compat");
         private static bool _patched;
+        private static bool _levelDetailPatched;
 
         [Init]
         public Plugin(IPALogger logger)
         {
             Log = logger;
-            var loaded = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(IsNalulunaUtils);
-            if (loaded != null)
-                PatchNalulunaUtils(loaded);
-            else
-                AppDomain.CurrentDomain.AssemblyLoad += OnAssemblyLoad;
+            AppDomain.CurrentDomain.AssemblyLoad += OnAssemblyLoad;
+            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies().Where(a => IsNamed(a, "NalulunaUtils")))
+                OnAssemblyLoaded(assembly);
+            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies().Where(a => IsNamed(a, "NalulunaLevelDetail")))
+                OnAssemblyLoaded(assembly);
         }
 
-        private static bool IsNalulunaUtils(Assembly a) => a.GetName().Name == "NalulunaUtils";
+        private static bool IsNamed(Assembly a, string name) => a.GetName().Name == name;
 
-        private static void OnAssemblyLoad(object sender, AssemblyLoadEventArgs args)
+        private static void OnAssemblyLoad(object sender, AssemblyLoadEventArgs args) => OnAssemblyLoaded(args.LoadedAssembly);
+
+        private static void OnAssemblyLoaded(Assembly assembly)
         {
-            if (!IsNalulunaUtils(args.LoadedAssembly)) return;
-            AppDomain.CurrentDomain.AssemblyLoad -= OnAssemblyLoad;
-            PatchNalulunaUtils(args.LoadedAssembly);
+            if (IsNamed(assembly, "NalulunaUtils"))
+                PatchNalulunaUtils(assembly);
+            else if (IsNamed(assembly, "NalulunaLevelDetail"))
+                PatchNalulunaLevelDetail(assembly);
+            if (_patched && _levelDetailPatched)
+                AppDomain.CurrentDomain.AssemblyLoad -= OnAssemblyLoad;
         }
+
+        private static void PatchNalulunaLevelDetail(Assembly levelDetail)
+        {
+            if (_levelDetailPatched) return;
+            _levelDetailPatched = true;
+            try
+            {
+                ApplyLevelDetailFixes(levelDetail);
+            }
+            catch (Exception e)
+            {
+                Log.Critical($"Failed to apply 1.46 NalulunaLevelDetail fixes: {e}");
+            }
+        }
+
+        // Separate method so the JIT only resolves NalulunaUtils types once that assembly is loaded
+        // (NalulunaLevelDetail depends on it, so it is loaded first).
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static void ApplyLevelDetailFixes(Assembly levelDetail) => LevelDetailFix146.ApplyLevelDetail(Harmony, levelDetail);
 
         private static void PatchNalulunaUtils(Assembly nalulunaUtils)
         {
@@ -68,8 +93,16 @@ namespace NalulunaSuite
         private static void ApplyWrapperFixes()
         {
             WrapperFixes146.Apply(Harmony);
+            TryApply("container registry", () => ContainerRegistryFix146.Apply(Harmony));
             BeatmapDataLoader146.Apply(Harmony);
+            TryApply("environment lookup", () => LevelDetailFix146.ApplyUtils(Harmony));
             ResultsFix146.Apply(Harmony);
+        }
+
+        private static void TryApply(string name, Action apply)
+        {
+            try { apply(); }
+            catch (Exception e) { Log.Error($"[1.46 fix] {name} fix failed to apply: {e}"); }
         }
 
         [OnStart]
